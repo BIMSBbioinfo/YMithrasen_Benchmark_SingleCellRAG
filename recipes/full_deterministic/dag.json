@@ -1,0 +1,351 @@
+{
+  "id": "scrna-seurat-full-deterministic",
+  "paths_relative_to": "./recipes/",
+  "policies": {
+    "normal": "Change freely if the step fails on input or paths.",
+    "core": "Change only after the upstream contracts are confirmed. Fix the input first.",
+    "do_not_touch": "Never change. Also covers graders, checks/ and tests/."
+  },
+  "nodes": [
+    {
+      "id": "reproducibility",
+      "name": "Set seed and session info",
+      "path": "code/01_reproducibility.R",
+      "policy": "do_not_touch",
+      "policy_rationale": "Fixed seed 42 makes every attempt comparable; changing it breaks ARI and hash comparisons.",
+      "requires": {},
+      "produces": {
+        "seed": 42
+      }
+    },
+    {
+      "id": "load_data",
+      "name": "Load count data",
+      "path": "code/02_load_data.R",
+      "policy": "normal",
+      "policy_rationale": "Input/path problems are the most common failure; free to fix.",
+      "requires": {
+        "files": [
+          "barcodes.tsv",
+          "genes.tsv or features.tsv",
+          "matrix.mtx"
+        ]
+      },
+      "produces": {
+        "object": "Seurat",
+        "assays": [
+          "RNA"
+        ],
+        "layers": [
+          "counts"
+        ],
+        "feature_names": "unique"
+      }
+    },
+    {
+      "id": "qc_metrics",
+      "name": "Compute QC metrics",
+      "path": "code/03_qc_metrics.R",
+      "policy": "normal",
+      "policy_rationale": "Only adds QC columns; safe to adapt (e.g. mt pattern).",
+      "requires": {
+        "layers": [
+          "counts"
+        ]
+      },
+      "produces": {
+        "meta_data": [
+          "percent.mt",
+          "nFeature_RNA",
+          "nCount_RNA"
+        ]
+      }
+    },
+    {
+      "id": "filter_cells",
+      "name": "Filter low-quality cells",
+      "path": "code/04_filter_cells.R",
+      "policy": "normal",
+      "policy_rationale": "Thresholds are dataset dependent; adjust and report cells kept.",
+      "requires": {
+        "meta_data": [
+          "percent.mt",
+          "nFeature_RNA",
+          "nCount_RNA"
+        ]
+      },
+      "produces": {
+        "cells": "all within thresholds"
+      }
+    },
+    {
+      "id": "normalise",
+      "name": "Normalise counts",
+      "path": "code/07_normalise.R",
+      "policy": "core",
+      "policy_rationale": "Every downstream step depends on the data layer; change only after upstream contracts are confirmed.",
+      "requires": {
+        "layers": [
+          "counts"
+        ]
+      },
+      "produces": {
+        "layers": [
+          "data"
+        ]
+      }
+    },
+    {
+      "id": "cell_cycle",
+      "name": "Cell cycle scoring",
+      "path": "code/06_cell_cycle.R",
+      "policy": "normal",
+      "policy_rationale": "Optional scoring; needs normalised data.",
+      "requires": {
+        "layers": [
+          "data"
+        ]
+      },
+      "produces": {
+        "meta_data": [
+          "S.Score",
+          "G2M.Score",
+          "Phase"
+        ]
+      },
+      "optional": true
+    },
+    {
+      "id": "variable_genes",
+      "name": "Select highly variable genes",
+      "path": "code/08_variable_genes.R",
+      "policy": "core",
+      "policy_rationale": "HVG choice drives PCA and clustering.",
+      "requires": {
+        "layers": [
+          "data"
+        ]
+      },
+      "produces": {
+        "variable_features": 2000
+      }
+    },
+    {
+      "id": "scale_data",
+      "name": "Scale data",
+      "path": "code/09_scale_data.R",
+      "policy": "core",
+      "policy_rationale": "Scaling feeds PCA directly.",
+      "requires": {
+        "variable_features": ">0"
+      },
+      "produces": {
+        "layers": [
+          "scale.data"
+        ]
+      }
+    },
+    {
+      "id": "pca",
+      "name": "PCA",
+      "path": "code/10_pca.R",
+      "policy": "core",
+      "policy_rationale": "PCA dimensions drive neighbours, clusters and UMAP.",
+      "requires": {
+        "layers": [
+          "scale.data"
+        ]
+      },
+      "produces": {
+        "reductions": [
+          "pca"
+        ]
+      }
+    },
+    {
+      "id": "neighbours",
+      "name": "Build neighbour graph",
+      "path": "code/12_neighbours.R",
+      "policy": "core",
+      "policy_rationale": "The SNN graph defines clustering.",
+      "requires": {
+        "reductions": [
+          "pca"
+        ]
+      },
+      "produces": {
+        "graphs": [
+          "RNA_snn"
+        ]
+      }
+    },
+    {
+      "id": "clustering",
+      "name": "Cluster cells",
+      "path": "code/13_clustering.R",
+      "policy": "core",
+      "policy_rationale": "Louvain labels drive markers, annotation and ARI; change only after the neighbour graph is verified.",
+      "requires": {
+        "graphs": [
+          "RNA_snn"
+        ]
+      },
+      "produces": {
+        "meta_data": {
+          "seurat_clusters": "factor, more than 1 level"
+        }
+      }
+    },
+    {
+      "id": "umap",
+      "name": "UMAP embedding",
+      "path": "code/11_umap.R",
+      "policy": "normal",
+      "policy_rationale": "Visual embedding only; does not change clusters.",
+      "requires": {
+        "reductions": [
+          "pca"
+        ]
+      },
+      "produces": {
+        "reductions": [
+          "umap"
+        ]
+      }
+    },
+    {
+      "id": "doublets",
+      "name": "Detect and remove doublets",
+      "path": "code/05_doublets.R",
+      "policy": "normal",
+      "policy_rationale": "Uses the run_doubletfinder_safe() fallback; never call doubletFinder() directly.",
+      "requires": {
+        "meta_data": [
+          "seurat_clusters"
+        ],
+        "reductions": [
+          "umap"
+        ]
+      },
+      "produces": {
+        "meta_data": [
+          "doublet_status"
+        ]
+      }
+    },
+    {
+      "id": "marker_genes",
+      "name": "Find marker genes",
+      "path": "code/14_marker_genes.R",
+      "policy": "normal",
+      "policy_rationale": "Reads clusters, does not change them.",
+      "requires": {
+        "meta_data": [
+          "seurat_clusters"
+        ]
+      },
+      "produces": {
+        "files": [
+          "markers CSV"
+        ]
+      }
+    },
+    {
+      "id": "cell_annotation",
+      "name": "Annotate cell types",
+      "path": "code/15_cell_annotation.R",
+      "policy": "normal",
+      "policy_rationale": "Adds labels on top of clusters.",
+      "requires": {
+        "meta_data": [
+          "seurat_clusters"
+        ]
+      },
+      "produces": {
+        "meta_data": [
+          "cell_type"
+        ]
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "reproducibility",
+      "to": "load_data"
+    },
+    {
+      "from": "load_data",
+      "to": "qc_metrics"
+    },
+    {
+      "from": "qc_metrics",
+      "to": "filter_cells"
+    },
+    {
+      "from": "filter_cells",
+      "to": "normalise"
+    },
+    {
+      "from": "normalise",
+      "to": "cell_cycle"
+    },
+    {
+      "from": "normalise",
+      "to": "variable_genes"
+    },
+    {
+      "from": "cell_cycle",
+      "to": "variable_genes"
+    },
+    {
+      "from": "variable_genes",
+      "to": "scale_data"
+    },
+    {
+      "from": "scale_data",
+      "to": "pca"
+    },
+    {
+      "from": "pca",
+      "to": "neighbours"
+    },
+    {
+      "from": "neighbours",
+      "to": "clustering"
+    },
+    {
+      "from": "clustering",
+      "to": "umap"
+    },
+    {
+      "from": "umap",
+      "to": "doublets"
+    },
+    {
+      "from": "clustering",
+      "to": "marker_genes"
+    },
+    {
+      "from": "doublets",
+      "to": "marker_genes"
+    },
+    {
+      "from": "clustering",
+      "to": "cell_annotation"
+    }
+  ],
+  "branches": [
+    {
+      "after": "qc_metrics",
+      "if": "median(percent.mt) > 10",
+      "then": "raise max_mt to 15-25 and report how many cells are kept",
+      "policy": "normal"
+    },
+    {
+      "after": "doublets",
+      "if": "share of doublets > 0.10",
+      "then": "keep singlets only and re-run normalise to clustering",
+      "policy": "core"
+    }
+  ]
+}
