@@ -1,0 +1,8 @@
+model_list:
+  - model_name: gpt-oss-120b
+    litellm_params:
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_API_KEY
+      additional_drop_params: ["prompt_cache_key"]
+litellm_settings:
+  drop_params: true

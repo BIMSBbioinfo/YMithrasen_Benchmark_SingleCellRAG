@@ -176,8 +176,14 @@ function computeBenchmarkVersion() {
   return _benchmark_version;
 }
 
+// Folder/file label for an agent: Claude Code runs are kept apart per model (e.g. claude_gpt-oss-120b),
+// so runs with different models never share workdirs, checkpoints or result files.
+function runLabel(agent_name) {
+  return agent_name === "claude" ? `claude_${CONFIG.claude_model.replace(/[^A-Za-z0-9._-]/g, "-")}` : agent_name;
+}
+
 function checkpointPath(agent_name, prompt_id, attempt) {
-  return path.join(CONFIG.checkpoints_dir, agent_name, getCondition(), `${prompt_id}_attempt${attempt}.json`);
+  return path.join(CONFIG.checkpoints_dir, runLabel(agent_name), getCondition(), `${prompt_id}_attempt${attempt}.json`);
 }
 
 // agent_cli_error means the CLI call itself failed (session or rate limit), so there is
@@ -485,7 +491,7 @@ OUTPUT REQUIREMENTS:
 function setupWorkDir(agent, prompt_id, attempt) {
   const work_dir = path.join(
     CONFIG.work_base,
-    agent,
+    runLabel(agent),
     getCondition(),
     `${prompt_id}_attempt${attempt}`
   );
@@ -954,7 +960,7 @@ async function runBenchmark(agent_name, prompt_ids = null) {
   fs.mkdirSync(CONFIG.results_dir, { recursive: true });
   fs.mkdirSync(CONFIG.work_base,   { recursive: true });
 
-  const out_file = path.join(CONFIG.results_dir, `coding_agent_${agent_name}_${run_id}.json`);
+  const out_file = path.join(CONFIG.results_dir, `coding_agent_${runLabel(agent_name)}_${run_id}.json`);
   const all_results = [];
 
   for (const prompt_obj of selected) {
