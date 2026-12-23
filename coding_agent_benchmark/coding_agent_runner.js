@@ -5,8 +5,8 @@
 //
 // Three tiers (--tier, default 2):
 //   --tier 1  No Skill: the task prompt only (condition no_recipe; --no-recipe still works)
-//   --tier 2  Procedural Skill: a short teaser in the prompt and a copy of recipes/
-//             without recipes/full_deterministic/ (condition oracle_activated_progressive_disclosure)
+//   --tier 2  Skill: a short teaser in the prompt and a copy of skills/seurat-scrna-analysis/
+//             as ./skill/ (a regular SKILL.md, no recipe files; condition skill_md)
 //   --tier 3  Full Recipe: teaser pointing to recipes/full_deterministic/recipe.md and a copy
 //             of all of recipes/ (condition full_recipe)
 // Before any agent is called, a lockfile check and the toy test must pass (preflight).
@@ -58,6 +58,7 @@ const CONFIG = {
                  path.resolve(__dirname, "..", "data", "pbmc3k", "filtered_gene_bc_matrices", "hg19").replace(/\\/g, "/"),
   prompts_file : path.join(__dirname, "prompts", "coding_agent_prompts.jsonl"),
   grader_script: path.join(__dirname, "graders", "graders.R"),
+  export_profile: path.join(__dirname, "export_profile.R"),
   results_dir  : path.join(__dirname, "results"),
   work_base    : path.join(__dirname, "workdirs"),
   checkpoints_dir: path.join(__dirname, "results", "checkpoints"),
@@ -77,6 +78,7 @@ const CONFIG = {
     return Number(process.env.BENCH_TIER || 2);
   })(),
   tier3_dir : path.resolve(__dirname, "..", "recipes", "full_deterministic"),
+  skill_dir : path.resolve(__dirname, "..", "skills", "seurat-scrna-analysis"),
   lock_file : path.resolve(__dirname, "..", "recipes", "full_deterministic", "environment.lock.json"),
   lock_check: path.resolve(__dirname, "..", "recipes", "full_deterministic", "checks", "check_lockfile.R"),
   toy_test  : path.resolve(__dirname, "..", "recipes", "full_deterministic", "tests", "run_toy_test.R"),
@@ -128,10 +130,12 @@ const CONFIG = {
 if (![1, 2, 3].includes(CONFIG.tier)) throw new Error(`--tier must be 1, 2 or 3, got ${CONFIG.tier}`);
 CONFIG.no_recipe = CONFIG.tier === 1;   // every existing no_recipe check keeps working
 if (CONFIG.tier === 3) CONFIG.recipe_file = path.join(CONFIG.tier3_dir, "recipe.md");
+if (CONFIG.tier === 2) CONFIG.recipe_file = path.join(CONFIG.skill_dir, "SKILL.md");
 
-// condition label saved in every result file (Tier 1 and 2 keep their earlier labels)
+// condition label saved in every result file. Tier 2 is now a regular SKILL.md (skill_md);
+// the August Tier 2 runs used the older procedural recipe (oracle_activated_progressive_disclosure).
 function getCondition() {
-  return { 1: "no_recipe", 2: "oracle_activated_progressive_disclosure", 3: "full_recipe" }[CONFIG.tier];
+  return { 1: "no_recipe", 2: "skill_md", 3: "full_recipe" }[CONFIG.tier];
 }
 
 // ---- Resume / checkpointing ----
@@ -163,7 +167,7 @@ let _benchmark_version = null;
 // A checkpoint from a different version is ignored.
 function computeBenchmarkVersion() {
   if (_benchmark_version) return _benchmark_version;
-  const parts = [CONFIG.prompts_file, CONFIG.grader_script]
+  const parts = [CONFIG.prompts_file, CONFIG.grader_script, path.join(CONFIG.skill_dir, "SKILL.md")]
     .map(p => { try { return fs.readFileSync(p, "utf8"); } catch { return ""; } });
   // the whole recipes/ folder, since the agent can read any file in it
   for (const [relPath, content] of collectDirTextContent(CONFIG.recipes_dir)) {
@@ -379,7 +383,22 @@ function extractNamedSection(raw, heading) {
 function buildAgentTeaser() {
   const recipe = loadRecipeDocument();
   const name = extractFrontmatterField(recipe.raw, "name") || "a domain-specific single-cell analysis skill";
-  const whatItDoes = extractNamedSection(recipe.raw, "What this recipe does") || "(description unavailable)";
+  const whatItDoes = extractNamedSection(recipe.raw, "What this recipe does")
+    || extractFrontmatterField(recipe.raw, "description") || "(description unavailable)";
+
+  if (CONFIG.tier === 2) {
+    const teaser = [
+      "A skill is available and has already been determined to be relevant to the task below.",
+      "",
+      `Name: ${name}`,
+      "",
+      `What it does: ${whatItDoes}`,
+      "",
+      "First read ./skill/SKILL.md in full. This is the instruction file for the skill.",
+      "Once you have enough information, write the final executable R code.",
+    ].join("\n");
+    return { teaser, recipe };
+  }
 
   const teaser = [
     "A skill is available and has already been determined to be relevant to the task below.",
@@ -388,7 +407,7 @@ function buildAgentTeaser() {
     "",
     `What it does: ${whatItDoes}`,
     "",
-    `First read ${CONFIG.tier === 3 ? "./recipes/full_deterministic/recipe.md" : "./recipes/recipe.md"} in full. This is the primary instruction file for the skill.`,
+    "First read ./recipes/full_deterministic/recipe.md in full. This is the primary instruction file for the skill.",
     "Only if recipe.md does not provide enough information for the SPECIFIC task below, read the smallest number of relevant supporting files (e.g. under ./recipes/code/) needed to complete it.",
     "Do not read supporting files unless they are necessary, and do not read every referenced pipeline script.",
     "Once you have enough information, write the final executable R code.",
@@ -503,9 +522,13 @@ function setupWorkDir(agent, prompt_id, attempt) {
   // Remove all outputs from an earlier run.
   cleanWorkDir(work_dir);
 
-  // recipes/ is copied only in the With Skills condition. Without Skills it must not
-  // exist at all, or the agent could find it on its own.
-  if (!CONFIG.no_recipe) {
+  // Tier 2 gets only the skill folder, as ./skill/. Tier 1 gets nothing, or the agent could find it on its own.
+  if (CONFIG.tier === 2) {
+    fs.cpSync(CONFIG.skill_dir, path.join(work_dir, "skill"), { recursive: true, force: true });
+  }
+
+  // Tier 3 gets a copy of recipes/.
+  if (CONFIG.tier === 3) {
     const recipes_dest = path.join(
       work_dir,
       "recipes"
@@ -517,9 +540,6 @@ function setupWorkDir(agent, prompt_id, attempt) {
       {
         recursive: true,
         force: true,
-        // Tier 2 must not see recipes/full_deterministic/
-        filter: (src) => CONFIG.tier === 3 ||
-          path.relative(CONFIG.recipes_dir, src).split(path.sep)[0] !== "full_deterministic",
       }
     );
   }
@@ -656,16 +676,29 @@ async function callAgent(agent_name, prompt_text, work_dir) {
 
 // ---- R execution ----
 
+// After a successful run, export_profile.R saves clusters, metadata, variable genes and embeddings
+// of every Seurat object to results/exports/<same path as the work folder>. That folder is outside
+// the work folder, so grading is unchanged. The exports feed the cross-attempt metrics (ARI etc.).
+function exportDirFor(work_dir) {
+  return path.join(CONFIG.results_dir, "exports", path.relative(CONFIG.work_base, work_dir));
+}
+
 function executeRCode(r_code, work_dir, prompt_id) {
   return new Promise((resolve) => {
     const r_file = path.join(work_dir, `${prompt_id}_generated.R`);
     fs.writeFileSync(r_file, r_code, "utf8");
 
+    const export_dir = exportDirFor(work_dir);
+    fs.rmSync(export_dir, { recursive: true, force: true }); // no leftovers from an earlier try
+
     log(`  [R] executing ${path.basename(r_file)}`);
 
     exec(
       `"${CONFIG.r_exec}" "${r_file}" 2>&1`,
-      { timeout: CONFIG.r_timeout_ms, cwd: work_dir, maxBuffer: 5 * 1024 * 1024 },
+      {
+        timeout: CONFIG.r_timeout_ms, cwd: work_dir, maxBuffer: 5 * 1024 * 1024,
+        env: { ...process.env, R_PROFILE_USER: CONFIG.export_profile, BENCH_EXPORT_DIR: export_dir },
+      },
       (error, stdout) => {
         const success = !error || error.code === 0;
         resolve({
