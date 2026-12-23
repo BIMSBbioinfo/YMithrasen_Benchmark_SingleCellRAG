@@ -4,5 +4,10 @@ model_list:
       model: groq/openai/gpt-oss-120b
       api_key: os.environ/GROQ_API_KEY
       additional_drop_params: ["prompt_cache_key"]
+  - model_name: qwen3.8-27b
+    litellm_params:
+      model: groq/qwen/qwen3.8-27b
+      api_key: os.environ/GROQ_API_KEY
+      additional_drop_params: ["prompt_cache_key"]
 litellm_settings:
   drop_params: true
