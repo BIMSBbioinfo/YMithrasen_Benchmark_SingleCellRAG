@@ -91,7 +91,9 @@ const CONFIG = {
   // agent CLI commands; the prompt is piped in from final_prompt.txt
   agents: {
     claude: {
-      cmd: (prompt, work_dir) => pipePrompt(`claude --print --model ${CONFIG.claude_model}`),
+      // stream-json gives the full trace: every tool call (e.g. which recipe files were read) and token usage
+      cmd: (prompt, work_dir) => pipePrompt(`claude --print --model ${CONFIG.claude_model} --output-format stream-json --verbose`),
+      parse: parseClaudeStream,
       extract: extractRCode,
     },
     codex: {
@@ -271,6 +273,42 @@ function looksLikeR(code) {
 }
 
 // Drops <scratchpad>/<thinking> blocks, then joins all fenced blocks that look like R.
+// Parses Claude Code's stream-json output: final answer text, token usage, cost and the files it read.
+function parseClaudeStream(raw) {
+  const events = [];
+  for (const line of String(raw || "").split(/\r?\n/)) {
+    if (!line.trim().startsWith("{")) continue;
+    try { events.push(JSON.parse(line)); } catch { /* skip partial lines */ }
+  }
+  const result = events.filter(e => e.type === "result").pop();
+  if (!result) return null;
+  const tool_calls = [];
+  for (const e of events) {
+    if (e.type !== "assistant") continue;
+    for (const block of e.message?.content || []) {
+      if (block.type === "tool_use") {
+        tool_calls.push({ name: block.name, target: block.input?.file_path || block.input?.path || block.input?.pattern || block.input?.command || null });
+      }
+    }
+  }
+  const u = result.usage || {};
+  return {
+    text: typeof result.result === "string" ? result.result : "",
+    usage: {
+      input_tokens               : u.input_tokens ?? null,
+      cache_creation_input_tokens: u.cache_creation_input_tokens ?? null,
+      cache_read_input_tokens    : u.cache_read_input_tokens ?? null,
+      output_tokens              : u.output_tokens ?? null,
+      total_cost_usd             : result.total_cost_usd ?? null,
+      num_turns                  : result.num_turns ?? null,
+      duration_api_ms            : result.duration_api_ms ?? null,
+      is_error                   : result.is_error ?? null,
+    },
+    tool_calls,
+    files_read: tool_calls.filter(c => c.name === "Read" && c.target).map(c => c.target),
+  };
+}
+
 function extractRCode(text) {
   if (!text) return null;
 
@@ -593,7 +631,19 @@ async function callAgent(agent_name, prompt_text, work_dir) {
       fs.writeFileSync(path.join(work_dir, "agent_stdout.txt"), stdout || "", "utf8");
       fs.writeFileSync(path.join(work_dir, "agent_stderr.txt"), stderr || "", "utf8");
       if (error) log(`  [${agent_name}] agent error: ${error.message?.slice(0, 180)}`);
-      resolve({ stdout: stdout || "", stderr: stderr || "", error: error?.message || null });
+      const parsed = agent.parse ? agent.parse(stdout) : null;
+      if (parsed) {
+        fs.writeFileSync(path.join(work_dir, "agent_answer.txt"), parsed.text, "utf8");
+        log(`  [${agent_name}] turns=${parsed.usage.num_turns} cost=$${parsed.usage.total_cost_usd} files_read=${parsed.files_read.length}: ${parsed.files_read.map(f => path.basename(f)).join(", ") || "none"}`);
+      }
+      resolve({
+        stdout    : parsed ? parsed.text : (stdout || ""),
+        stderr    : stderr || "",
+        error     : error?.message || null,
+        usage     : parsed ? parsed.usage : null,
+        tool_calls: parsed ? parsed.tool_calls : null,
+        files_read: parsed ? parsed.files_read : null,
+      });
     });
   });
 }
@@ -647,7 +697,7 @@ function runGrader(prompt_id, work_dir) {
 }
 
 // ---- Single prompt evaluation ----
-// Token usage is not captured for CLI agents, so `usage` is null in their results.
+// Token usage, cost and tool calls are captured for Claude Code (stream-json); null for the other CLIs.
 async function evaluatePrompt(agent_name, prompt_obj, attempt = 1) {
   const { id: prompt_id } = prompt_obj;
   log(`\n  [${agent_name}/${prompt_id}] attempt ${attempt}`);
@@ -692,6 +742,8 @@ async function evaluatePrompt(agent_name, prompt_obj, attempt = 1) {
       context          : contextMetadata,
       model            : agent_result.model  || CONFIG.agents[agent_name]?.model || null,
       usage            : agent_result.usage  || null,
+      files_read       : agent_result.files_read || null,
+      tool_calls       : agent_result.tool_calls || null,
       finish_reason    : agent_result.finish_reason || null,
       work_dir,
     };
@@ -719,6 +771,8 @@ async function evaluatePrompt(agent_name, prompt_obj, attempt = 1) {
       context          : contextMetadata,
       model            : agent_result.model  || CONFIG.agents[agent_name]?.model || null,
       usage            : agent_result.usage  || null,
+      files_read       : agent_result.files_read || null,
+      tool_calls       : agent_result.tool_calls || null,
       finish_reason    : agent_result.finish_reason || null,
       work_dir,
     };
@@ -752,6 +806,8 @@ async function evaluatePrompt(agent_name, prompt_obj, attempt = 1) {
       context          : contextMetadata,
       model            : agent_result.model  || CONFIG.agents[agent_name]?.model || null,
       usage            : agent_result.usage  || null,
+      files_read       : agent_result.files_read || null,
+      tool_calls       : agent_result.tool_calls || null,
       finish_reason    : agent_result.finish_reason || null,
       work_dir,
     };
@@ -778,6 +834,8 @@ async function evaluatePrompt(agent_name, prompt_obj, attempt = 1) {
     context          : contextMetadata,
     model            : agent_result.model  || CONFIG.agents[agent_name]?.model || null,
     usage            : agent_result.usage  || null,
+    files_read       : agent_result.files_read || null,
+    tool_calls       : agent_result.tool_calls || null,
     finish_reason    : agent_result.finish_reason || null,
     work_dir,
   };
