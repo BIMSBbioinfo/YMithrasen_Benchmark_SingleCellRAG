@@ -3,13 +3,17 @@
 // Each attempt: build the prompt, call the agent in a fresh working directory,
 // extract the R code, run it, then grade the outputs with graders/graders.R.
 //
-// Two conditions:
-//   default      With Skills: a short teaser in the prompt and a copy of recipes/
-//                in the working directory (condition oracle_activated_progressive_disclosure)
-//   --no-recipe  Without Skills: the task prompt only (condition no_recipe)
+// Three tiers (--tier, default 2):
+//   --tier 1  No Skill: the task prompt only (condition no_recipe; --no-recipe still works)
+//   --tier 2  Procedural Skill: a short teaser in the prompt and a copy of recipes/
+//             without recipes/full_deterministic/ (condition oracle_activated_progressive_disclosure)
+//   --tier 3  Full Recipe: teaser pointing to recipes/full_deterministic/recipe.md and a copy
+//             of all of recipes/ (condition full_recipe)
+// Before any agent is called, a lockfile check and the toy test must pass (preflight).
+// Claude Code runs with the model in CLAUDE_MODEL (default claude-sonnet-5-6).
 //
 // Usage (from the repo root; k comes from BENCH_K, default 1):
-//   node coding_agent_benchmark/coding_agent_runner.js --agent claude
+//   node coding_agent_benchmark/coding_agent_runner.js --agent claude --tier 3
 //   node coding_agent_benchmark/coding_agent_runner.js --agent codex --no-recipe
 //   node coding_agent_benchmark/coding_agent_runner.js --agent all --prompts simple_01,hard_04
 //   node coding_agent_benchmark/coding_agent_runner.js --agent claude --resume
@@ -20,7 +24,7 @@
 // Needs the claude, codex and gemini CLIs on the PATH.
 
 import "dotenv/config";
-import { exec } from "child_process";
+import { exec, execSync } from "child_process";
 import fs   from "fs";
 import path from "path";
 import crypto from "crypto";
@@ -66,7 +70,17 @@ const CONFIG = {
   k                     : Number(process.env.BENCH_K || 1),
   timeout_ms            : Number(process.env.BENCH_TIMEOUT_MS    || 600000),
   r_timeout_ms          : Number(process.env.BENCH_R_TIMEOUT_MS  || 600000),
-  no_recipe             : process.argv.includes("--no-recipe") || process.env.BENCH_NO_RECIPE === "1",
+  tier: (() => {
+    const i = process.argv.indexOf("--tier");
+    if (i >= 0) return Number(process.argv[i + 1]);
+    if (process.argv.includes("--no-recipe") || process.env.BENCH_NO_RECIPE === "1") return 1;
+    return Number(process.env.BENCH_TIER || 2);
+  })(),
+  tier3_dir : path.resolve(__dirname, "..", "recipes", "full_deterministic"),
+  lock_file : path.resolve(__dirname, "..", "recipes", "full_deterministic", "environment.lock.json"),
+  lock_check: path.resolve(__dirname, "..", "recipes", "full_deterministic", "checks", "check_lockfile.R"),
+  toy_test  : path.resolve(__dirname, "..", "recipes", "full_deterministic", "tests", "run_toy_test.R"),
+  claude_model: process.env.CLAUDE_MODEL || "claude-sonnet-5-6",
   // the skill is always delivered as teaser + files; see buildAgentTeaser
   recipe_warning_chars  : Number(process.env.BENCH_RECIPE_WARNING_CHARS    || 16000),
   recipe_max_chars      : Number(process.env.BENCH_RECIPE_MAX_CHARS         || 20000),
@@ -77,7 +91,7 @@ const CONFIG = {
   // agent CLI commands; the prompt is piped in from final_prompt.txt
   agents: {
     claude: {
-      cmd: (prompt, work_dir) => pipePrompt("claude --print"),
+      cmd: (prompt, work_dir) => pipePrompt(`claude --print --model ${CONFIG.claude_model}`),
       extract: extractRCode,
     },
     codex: {
@@ -109,9 +123,13 @@ const CONFIG = {
   },
 };
 
-// condition label saved in every result file
+if (![1, 2, 3].includes(CONFIG.tier)) throw new Error(`--tier must be 1, 2 or 3, got ${CONFIG.tier}`);
+CONFIG.no_recipe = CONFIG.tier === 1;   // every existing no_recipe check keeps working
+if (CONFIG.tier === 3) CONFIG.recipe_file = path.join(CONFIG.tier3_dir, "recipe.md");
+
+// condition label saved in every result file (Tier 1 and 2 keep their earlier labels)
 function getCondition() {
-  return CONFIG.no_recipe ? "no_recipe" : "oracle_activated_progressive_disclosure";
+  return { 1: "no_recipe", 2: "oracle_activated_progressive_disclosure", 3: "full_recipe" }[CONFIG.tier];
 }
 
 // ---- Resume / checkpointing ----
@@ -298,6 +316,7 @@ function loadRecipeDocument() {
 
 // reads a field from recipe.md's YAML frontmatter
 function extractFrontmatterField(raw, field) {
+  raw = String(raw || "").replace(/\r\n/g, "\n"); // Windows line endings
   const frontmatterMatch = raw.match(/^---\n([\s\S]*?)\n---/);
   if (!frontmatterMatch) return null;
   const line = frontmatterMatch[1].split("\n").find(l => l.trim().startsWith(`${field}:`));
@@ -325,7 +344,7 @@ function buildAgentTeaser() {
     "",
     `What it does: ${whatItDoes}`,
     "",
-    "First read ./recipes/recipe.md in full. This is the primary instruction file for the skill.",
+    `First read ${CONFIG.tier === 3 ? "./recipes/full_deterministic/recipe.md" : "./recipes/recipe.md"} in full. This is the primary instruction file for the skill.`,
     "Only if recipe.md does not provide enough information for the SPECIFIC task below, read the smallest number of relevant supporting files (e.g. under ./recipes/code/) needed to complete it.",
     "Do not read supporting files unless they are necessary, and do not read every referenced pipeline script.",
     "Once you have enough information, write the final executable R code.",
@@ -454,6 +473,9 @@ function setupWorkDir(agent, prompt_id, attempt) {
       {
         recursive: true,
         force: true,
+        // Tier 2 must not see recipes/full_deterministic/
+        filter: (src) => CONFIG.tier === 3 ||
+          path.relative(CONFIG.recipes_dir, src).split(path.sep)[0] !== "full_deterministic",
       }
     );
   }
@@ -786,6 +808,8 @@ function computeSummary(agent_name, selected, all_results) {
 
   return {
     run_id, agent: agent_name,
+    model       : agent_name === "claude" ? CONFIG.claude_model : null,
+    tier        : CONFIG.tier,
     condition   : getCondition(),
     benchmark_version   : computeBenchmarkVersion(),
     timestamp   : new Date().toISOString(),
@@ -840,10 +864,27 @@ function logSummary(agent_name, summary) {
 }
 
 // Runs k attempts per prompt for one agent and writes the results file.
+// Lockfile check, then toy test. Either failing stops the run before any agent is called.
+function preflight() {
+  const steps = [
+    ["lockfile check", `"${CONFIG.r_exec}" "${CONFIG.lock_check}" "${CONFIG.lock_file}"`],
+    ["toy test",       `"${CONFIG.r_exec}" "${CONFIG.toy_test}" "${CONFIG.dataset_dir}"`],
+  ];
+  for (const [name, cmd] of steps) {
+    try {
+      const out = execSync(cmd, { cwd: CONFIG.repo_root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      log(`  [preflight] ${name}: ${out.trim().split("\n").pop()}`);
+    } catch (e) {
+      log(`  [preflight] ${name} FAILED\n${e.stdout || ""}${e.stderr || ""}`);
+      throw new Error(`Preflight "${name}" failed. No agent was called.`);
+    }
+  }
+}
+
 async function runBenchmark(agent_name, prompt_ids = null) {
   log(`\n${"═".repeat(70)}`);
   log(`Coding Agent Benchmark  run_id=${run_id}`);
-  log(`Agent: ${agent_name}  k=${CONFIG.k}  condition=${getCondition()}  ${CONFIG.resume_run ? "(--resume: consulting checkpoints)" : "(fresh run — no checkpoints consulted)"}`);
+  log(`Agent: ${agent_name}  model=${agent_name === "claude" ? CONFIG.claude_model : "-"}  k=${CONFIG.k}  tier=${CONFIG.tier}  condition=${getCondition()}  ${CONFIG.resume_run ? "(--resume: consulting checkpoints)" : "(fresh run — no checkpoints consulted)"}`);
   log(`${"═".repeat(70)}`);
 
   const prompts = loadJSONL(CONFIG.prompts_file);
@@ -910,6 +951,8 @@ const agent_arg   = agent_idx >= 0 ? raw_args[agent_idx + 1] : (process.env.BENC
 const prompts_idx = raw_args.indexOf("--prompts");
 const prompts_arg = prompts_idx >= 0 ? raw_args[prompts_idx + 1] : (process.env.BENCH_PROMPTS || null);
 const prompt_ids  = prompts_arg ? prompts_arg.split(",").map(p => p.trim()) : null;
+
+preflight();
 
 if (agent_arg === "all") {
   for (const agent of ["claude", "codex", "gemini"]) {
