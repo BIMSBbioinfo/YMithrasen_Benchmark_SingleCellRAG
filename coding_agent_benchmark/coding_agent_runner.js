@@ -7,8 +7,8 @@
 //   --tier 1  No Skill: the task prompt only (condition no_recipe; --no-recipe still works)
 //   --tier 2  Skill: a short teaser in the prompt and a copy of skills/seurat-scrna-analysis/
 //             as ./skill/ (a regular SKILL.md, no recipe files; condition skill_md)
-//   --tier 3  Full Recipe: teaser pointing to recipes/full_deterministic/recipe.md and a copy
-//             of all of recipes/ (condition full_recipe)
+//   --tier 3  Full Recipe: the rolv recipe recipes/rolv/scrna-seurat-tier3/ copied to ./recipe/,
+//             teaser pointing to ./recipe/recipe.md (condition rolv_recipe)
 // Before any agent is called, a lockfile check and the toy test must pass (preflight).
 // Claude Code runs with the model in CLAUDE_MODEL (default claude-sonnet-5-6).
 //
@@ -77,7 +77,7 @@ const CONFIG = {
     if (process.argv.includes("--no-recipe") || process.env.BENCH_NO_RECIPE === "1") return 1;
     return Number(process.env.BENCH_TIER || 2);
   })(),
-  tier3_dir : path.resolve(__dirname, "..", "recipes", "full_deterministic"),
+  tier3_dir : path.resolve(__dirname, "..", "recipes", "rolv", "scrna-seurat-tier3"),
   skill_dir : path.resolve(__dirname, "..", "skills", "seurat-scrna-analysis"),
   lock_file : path.resolve(__dirname, "..", "recipes", "full_deterministic", "environment.lock.json"),
   lock_check: path.resolve(__dirname, "..", "recipes", "full_deterministic", "checks", "check_lockfile.R"),
@@ -135,7 +135,7 @@ if (CONFIG.tier === 2) CONFIG.recipe_file = path.join(CONFIG.skill_dir, "SKILL.m
 // condition label saved in every result file. Tier 2 is now a regular SKILL.md (skill_md);
 // the August Tier 2 runs used the older procedural recipe (oracle_activated_progressive_disclosure).
 function getCondition() {
-  return { 1: "no_recipe", 2: "skill_md", 3: "full_recipe" }[CONFIG.tier];
+  return { 1: "no_recipe", 2: "skill_md", 3: "rolv_recipe" }[CONFIG.tier];
 }
 
 // ---- Resume / checkpointing ----
@@ -407,9 +407,10 @@ function buildAgentTeaser() {
     "",
     `What it does: ${whatItDoes}`,
     "",
-    "First read ./recipes/full_deterministic/recipe.md in full. This is the primary instruction file for the skill.",
-    "Only if recipe.md does not provide enough information for the SPECIFIC task below, read the smallest number of relevant supporting files (e.g. under ./recipes/code/) needed to complete it.",
-    "Do not read supporting files unless they are necessary, and do not read every referenced pipeline script.",
+    "First read ./recipe/recipe.md in full, then ./recipe/troubleshooting.md. These are the instruction files for the recipe.",
+    "Only if they do not provide enough information for the SPECIFIC task below, read the smallest number of relevant step scripts under ./recipe/template_code/ (step order and parameters are in ./recipe/workflow.json).",
+    "The step scripts are written for a step-by-step runner: they read input.json and pass .rds files between steps. Your answer must instead be ONE self-contained R script that loads the data from the DATASET PATH below.",
+    "Do not read supporting files unless they are necessary, and do not read every step script.",
     "Once you have enough information, write the final executable R code.",
   ].join("\n");
 
@@ -527,21 +528,9 @@ function setupWorkDir(agent, prompt_id, attempt) {
     fs.cpSync(CONFIG.skill_dir, path.join(work_dir, "skill"), { recursive: true, force: true });
   }
 
-  // Tier 3 gets a copy of recipes/.
+  // Tier 3 gets only the rolv recipe folder, as ./recipe/.
   if (CONFIG.tier === 3) {
-    const recipes_dest = path.join(
-      work_dir,
-      "recipes"
-    );
-
-    fs.cpSync(
-      CONFIG.recipes_dir,
-      recipes_dest,
-      {
-        recursive: true,
-        force: true,
-      }
-    );
+    fs.cpSync(CONFIG.tier3_dir, path.join(work_dir, "recipe"), { recursive: true, force: true });
   }
 
   return work_dir;

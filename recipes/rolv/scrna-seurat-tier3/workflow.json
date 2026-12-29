@@ -1,0 +1,635 @@
+{
+  "id": "scrna-seurat-tier3",
+  "nodes": [
+    {
+      "id": "data_input",
+      "name": "Pipeline Inputs",
+      "node_type": "data_input",
+      "kind": "manual",
+      "bindings": {
+        "DATA_DIR": {
+          "value": "",
+          "description": "10x filtered feature-barcode matrix folder (matrix.mtx, barcodes.tsv, genes.tsv or features.tsv; gzipped accepted)"
+        },
+        "SEED": {
+          "value": "42",
+          "description": "Random seed set at the top of every step. Do not change for benchmark runs",
+          "optional": true
+        },
+        "INPUT_TYPE": {
+          "value": "mtx",
+          "description": "mtx, h5, rds, sce or matrix; for non-mtx types DATA_DIR is the file path",
+          "optional": true
+        },
+        "PROJECT_NAME": {
+          "value": "my_project",
+          "description": "Seurat project label",
+          "optional": true
+        },
+        "MIN_CELLS": {
+          "value": "3",
+          "description": "Keep genes detected in at least this many cells",
+          "optional": true
+        },
+        "MIN_FEATURES": {
+          "value": "200",
+          "description": "Keep cells with at least this many genes at object creation",
+          "optional": true
+        },
+        "MT_PATTERN": {
+          "value": "^MT-",
+          "description": "Mitochondrial gene pattern (^MT- human, ^mt- mouse)",
+          "optional": true
+        },
+        "RIBO_PATTERN": {
+          "value": "^RP[SL]",
+          "description": "Ribosomal gene pattern",
+          "optional": true
+        },
+        "COMPUTE_RIBO": {
+          "value": "FALSE",
+          "description": "Also compute percent.ribo",
+          "optional": true
+        },
+        "MIN_FEAT": {
+          "value": "200",
+          "description": "QC filter: minimum genes per cell (exclusive)",
+          "optional": true
+        },
+        "MAX_FEAT": {
+          "value": "2500",
+          "description": "QC filter: maximum genes per cell (exclusive)",
+          "optional": true
+        },
+        "MIN_COUNTS": {
+          "value": "800",
+          "description": "QC filter: minimum UMI counts per cell, 0 to skip",
+          "optional": true
+        },
+        "MAX_COUNTS": {
+          "value": "Inf",
+          "description": "QC filter: maximum UMI counts per cell, Inf to skip",
+          "optional": true
+        },
+        "MAX_MT": {
+          "value": "5",
+          "description": "QC filter: maximum mitochondrial percentage",
+          "optional": true
+        },
+        "MEDIAN_MT_TRIGGER": {
+          "value": "10",
+          "description": "If median percent.mt exceeds this, MAX_MT is raised to MAX_MT_RAISED",
+          "optional": true
+        },
+        "MAX_MT_RAISED": {
+          "value": "15",
+          "description": "Cutoff used by the high-mitochondrial branch (pipeline range 15-25)",
+          "optional": true
+        },
+        "FILTER_METHOD": {
+          "value": "multiplets",
+          "description": "none, or multiplets to drop pre-annotated multiplets if the column exists",
+          "optional": true
+        },
+        "MULTIPLET_COL": {
+          "value": "multiplets",
+          "description": "Metadata column with pre-annotated multiplet labels",
+          "optional": true
+        },
+        "SINGLET_LABEL": {
+          "value": "singlet",
+          "description": "Value in MULTIPLET_COL marking a singlet",
+          "optional": true
+        },
+        "NORM_METHOD": {
+          "value": "lognorm",
+          "description": "lognorm or sctransform",
+          "optional": true
+        },
+        "SCALE_FACTOR": {
+          "value": "10000",
+          "description": "LogNormalize scale factor",
+          "optional": true
+        },
+        "REGRESS_CELL_CYCLE": {
+          "value": "FALSE",
+          "description": "Regress out S and G2M scores in the cell cycle step",
+          "optional": true
+        },
+        "CC_GENE_SOURCE": {
+          "value": "seurat",
+          "description": "seurat for built-in cc.genes, any other value to read the gene files",
+          "optional": true
+        },
+        "S_GENES_PATH": {
+          "value": "",
+          "description": "S phase gene list file, only if CC_GENE_SOURCE is not seurat",
+          "optional": true
+        },
+        "G2M_GENES_PATH": {
+          "value": "",
+          "description": "G2M phase gene list file, only if CC_GENE_SOURCE is not seurat",
+          "optional": true
+        },
+        "N_VARIABLE": {
+          "value": "2000",
+          "description": "Number of highly variable features",
+          "optional": true
+        },
+        "SELECTION_METHOD": {
+          "value": "vst",
+          "description": "FindVariableFeatures selection method",
+          "optional": true
+        },
+        "SCALE_ALL_GENES": {
+          "value": "FALSE",
+          "description": "Scale all genes instead of variable features only",
+          "optional": true
+        },
+        "VARS_TO_REGRESS": {
+          "value": "",
+          "description": "Comma separated covariates to regress in ScaleData; empty for none",
+          "optional": true
+        },
+        "N_PCS_COMPUTE": {
+          "value": "50",
+          "description": "Number of principal components to compute",
+          "optional": true
+        },
+        "N_PCS_PRINT": {
+          "value": "5",
+          "description": "Number of PCs whose loadings are printed",
+          "optional": true
+        },
+        "N_FEATURES_PRINT": {
+          "value": "5",
+          "description": "Top features printed per PC",
+          "optional": true
+        },
+        "N_PCS": {
+          "value": "20",
+          "description": "PCs (dims 1:N_PCS) for FindNeighbors and RunUMAP",
+          "optional": true
+        },
+        "REDUCTION": {
+          "value": "pca",
+          "description": "Reduction used by FindNeighbors and RunUMAP",
+          "optional": true
+        },
+        "RESOLUTION": {
+          "value": "0.5",
+          "description": "FindClusters resolution",
+          "optional": true
+        },
+        "ALGORITHM": {
+          "value": "1",
+          "description": "FindClusters algorithm, 1 is Louvain",
+          "optional": true
+        },
+        "DOUBLET_N_PCS": {
+          "value": "10",
+          "description": "PCs (dims 1:DOUBLET_N_PCS) for DoubletFinder",
+          "optional": true
+        },
+        "DOUBLET_RATE": {
+          "value": "0.07",
+          "description": "Expected doublet proportion",
+          "optional": true
+        },
+        "PK_FIXED": {
+          "value": "0.01",
+          "description": "DoubletFinder pK when no sweep is run",
+          "optional": true
+        },
+        "RUN_PK_SWEEP": {
+          "value": "FALSE",
+          "description": "Run the full DoubletFinder pK sweep",
+          "optional": true
+        },
+        "DOUBLET_SHARE_TRIGGER": {
+          "value": "0.10",
+          "description": "If the doublet share exceeds this, normalise to clustering is re-run on singlets",
+          "optional": true
+        },
+        "TEST_METHOD": {
+          "value": "wilcox",
+          "description": "Differential expression test for markers",
+          "optional": true
+        },
+        "LOGFC_THRESHOLD": {
+          "value": "0.25",
+          "description": "Minimum log2 fold change for markers",
+          "optional": true
+        },
+        "MIN_PCT": {
+          "value": "0.25",
+          "description": "Minimum fraction of cells expressing a marker",
+          "optional": true
+        },
+        "ONLY_POSITIVE": {
+          "value": "TRUE",
+          "description": "Report only upregulated markers",
+          "optional": true
+        },
+        "TOP_N_HEATMAP": {
+          "value": "10",
+          "description": "Top markers per cluster shown in the heatmap",
+          "optional": true
+        },
+        "OUTPUT_FILE": {
+          "value": "all_cluster_markers.csv",
+          "description": "Marker table file name",
+          "optional": true
+        },
+        "CLUSTER_IDENT_1": {
+          "value": "",
+          "description": "Optional cluster for a specific comparison",
+          "optional": true
+        },
+        "CLUSTER_IDENT_2": {
+          "value": "",
+          "description": "Optional comma separated clusters to compare against",
+          "optional": true
+        },
+        "FEATURE_GENES": {
+          "value": "MS4A1,GNLY,CD3E,CD14,FCER1A,FCGR3A,LYZ,PPBP,CD8A",
+          "description": "Comma separated genes to visualise",
+          "optional": true
+        },
+        "ANNOTATION_METHOD": {
+          "value": "manual",
+          "description": "manual or singler (singler needs SingleR and celldex installed)",
+          "optional": true
+        },
+        "MANUAL_LABELS": {
+          "value": "Cell type A,Cell type B,Cell type C",
+          "description": "Comma separated cell type labels in cluster order",
+          "optional": true
+        },
+        "SINGLER_SPECIES": {
+          "value": "human",
+          "description": "human or mouse",
+          "optional": true
+        },
+        "SINGLER_REF": {
+          "value": "HPCA",
+          "description": "HPCA, BlueprintEncode, ImmGen or MouseRNAseqData",
+          "optional": true
+        }
+      }
+    },
+    {
+      "id": "reproducibility",
+      "name": "Set seed and session info",
+      "description": "Sets the fixed random seed (set.seed, default 42) and records R sessionInfo for Seurat reproducibility; writes a seed and session RDS plus report. Policy do_not_touch: Fixed seed 42 makes every attempt comparable; changing it breaks ARI and hash comparisons.",
+      "kind": "script",
+      "path": "template_code/01_reproducibility.R",
+      "language": "r",
+      "expects": [
+        "SEED"
+      ],
+      "produces": [
+        "01_reproducibility.rds",
+        "01_reproducibility_report.md"
+      ],
+      "troubleshooting_policy": "touch_last",
+      "protected": true
+    },
+    {
+      "id": "load_data",
+      "name": "Load count data",
+      "description": "Reads the 10x matrix with Seurat Read10X and builds the object with CreateSeuratObject using min.cells and min.features filters. Policy normal: Input/path problems are the most common failure; free to fix.",
+      "kind": "script",
+      "path": "template_code/02_load_data.R",
+      "language": "r",
+      "expects": [
+        "DATA_DIR",
+        "INPUT_TYPE",
+        "PROJECT_NAME",
+        "MIN_CELLS",
+        "MIN_FEATURES"
+      ],
+      "produces": [
+        "02_load_data.rds",
+        "02_load_data_report.md"
+      ],
+      "troubleshooting_policy": "normal"
+    },
+    {
+      "id": "qc_metrics",
+      "name": "Compute QC metrics",
+      "description": "Computes percent.mt (and optionally percent.ribo) with PercentageFeatureSet and draws VlnPlot and FeatureScatter QC plots. Policy normal: Only adds QC columns; safe to adapt (e.g. mt pattern).",
+      "kind": "script",
+      "path": "template_code/03_qc_metrics.R",
+      "language": "r",
+      "expects": [
+        "02_load_data.rds",
+        "MT_PATTERN",
+        "RIBO_PATTERN",
+        "COMPUTE_RIBO"
+      ],
+      "produces": [
+        "03_qc_metrics.rds",
+        "03_qc_metrics_plots.pdf",
+        "03_qc_metrics_report.md"
+      ],
+      "troubleshooting_policy": "normal"
+    },
+    {
+      "id": "filter_cells",
+      "name": "Filter low-quality cells",
+      "description": "Subsets cells by gene count, UMI count, mitochondrial percentage and multiplet labels, raising the mito cutoff when median percent.mt exceeds 10. Policy normal: Thresholds are dataset dependent; adjust and report cells kept.",
+      "kind": "script",
+      "path": "template_code/04_filter_cells.R",
+      "language": "r",
+      "expects": [
+        "03_qc_metrics.rds",
+        "MIN_FEAT",
+        "MAX_FEAT",
+        "MIN_COUNTS",
+        "MAX_COUNTS",
+        "MAX_MT"
+      ],
+      "produces": [
+        "04_filter_cells.rds",
+        "04_filter_cells_report.md"
+      ],
+      "troubleshooting_policy": "normal"
+    },
+    {
+      "id": "normalise",
+      "name": "Normalise counts",
+      "description": "Normalises counts with Seurat NormalizeData LogNormalize (scale factor 10000) or SCTransform, creating the data layer. Policy core: Every downstream step depends on the data layer; change only after upstream contracts are confirmed.",
+      "kind": "script",
+      "path": "template_code/07_normalise.R",
+      "language": "r",
+      "expects": [
+        "04_filter_cells.rds",
+        "NORM_METHOD",
+        "SCALE_FACTOR"
+      ],
+      "produces": [
+        "07_normalise.rds",
+        "07_normalise_report.md"
+      ],
+      "troubleshooting_policy": "touch_last"
+    },
+    {
+      "id": "cell_cycle",
+      "name": "Cell cycle scoring",
+      "description": "Scores S and G2M phases with CellCycleScoring on normalised data, plots marker ridges and cell cycle PCA, optionally regressing scores. Policy normal: Optional scoring; needs normalised data.",
+      "kind": "script",
+      "path": "template_code/06_cell_cycle.R",
+      "language": "r",
+      "expects": [
+        "07_normalise.rds",
+        "REGRESS_CELL_CYCLE",
+        "CC_GENE_SOURCE"
+      ],
+      "produces": [
+        "06_cell_cycle.rds",
+        "06_cell_cycle_plots.pdf",
+        "06_cell_cycle_report.md"
+      ],
+      "troubleshooting_policy": "normal"
+    },
+    {
+      "id": "variable_genes",
+      "name": "Select highly variable genes",
+      "description": "Selects highly variable genes with FindVariableFeatures using the vst method (2000 features) and plots the labelled top ten. Policy core: HVG choice drives PCA and clustering.",
+      "kind": "script",
+      "path": "template_code/08_variable_genes.R",
+      "language": "r",
+      "expects": [
+        "06_cell_cycle.rds",
+        "N_VARIABLE",
+        "SELECTION_METHOD"
+      ],
+      "produces": [
+        "08_variable_genes.rds",
+        "08_variable_genes_plots.pdf",
+        "08_variable_genes_report.md"
+      ],
+      "troubleshooting_policy": "touch_last"
+    },
+    {
+      "id": "scale_data",
+      "name": "Scale data",
+      "description": "Centres and scales the variable features with Seurat ScaleData, optionally regressing technical covariates, to feed PCA. Policy core: Scaling feeds PCA directly.",
+      "kind": "script",
+      "path": "template_code/09_scale_data.R",
+      "language": "r",
+      "expects": [
+        "08_variable_genes.rds",
+        "SCALE_ALL_GENES",
+        "VARS_TO_REGRESS"
+      ],
+      "produces": [
+        "09_scale_data.rds",
+        "09_scale_data_report.md"
+      ],
+      "troubleshooting_policy": "touch_last"
+    },
+    {
+      "id": "pca",
+      "name": "PCA",
+      "description": "Runs Seurat RunPCA on variable features (50 components) and draws loading, PCA, heatmap and elbow plots. Policy core: PCA dimensions drive neighbours, clusters and UMAP.",
+      "kind": "script",
+      "path": "template_code/10_pca.R",
+      "language": "r",
+      "expects": [
+        "09_scale_data.rds",
+        "N_PCS_COMPUTE"
+      ],
+      "produces": [
+        "10_pca.rds",
+        "10_pca_plots.pdf",
+        "10_pca_report.md"
+      ],
+      "troubleshooting_policy": "touch_last"
+    },
+    {
+      "id": "neighbours",
+      "name": "Build neighbour graph",
+      "description": "Builds the kNN and shared nearest neighbour graph with Seurat FindNeighbors on the first 20 principal components. Policy core: The SNN graph defines clustering.",
+      "kind": "script",
+      "path": "template_code/12_neighbours.R",
+      "language": "r",
+      "expects": [
+        "10_pca.rds",
+        "N_PCS",
+        "REDUCTION"
+      ],
+      "produces": [
+        "12_neighbours.rds",
+        "12_neighbours_report.md"
+      ],
+      "troubleshooting_policy": "touch_last"
+    },
+    {
+      "id": "clustering",
+      "name": "Cluster cells",
+      "description": "Clusters cells on the SNN graph with Seurat FindClusters (Louvain, resolution 0.5) and reports cluster sizes. Policy core: Louvain labels drive markers, annotation and ARI; change only after the neighbour graph is verified.",
+      "kind": "script",
+      "path": "template_code/13_clustering.R",
+      "language": "r",
+      "expects": [
+        "12_neighbours.rds",
+        "RESOLUTION",
+        "ALGORITHM"
+      ],
+      "produces": [
+        "13_clustering.rds",
+        "13_clustering_report.md"
+      ],
+      "troubleshooting_policy": "touch_last"
+    },
+    {
+      "id": "umap",
+      "name": "UMAP embedding",
+      "description": "Computes the two-dimensional UMAP embedding with Seurat RunUMAP on the first 20 PCs and plots labelled clusters. Policy normal: Visual embedding only; does not change clusters.",
+      "kind": "script",
+      "path": "template_code/11_umap.R",
+      "language": "r",
+      "expects": [
+        "13_clustering.rds",
+        "N_PCS",
+        "REDUCTION"
+      ],
+      "produces": [
+        "11_umap.rds",
+        "11_umap_plots.pdf",
+        "11_umap_report.md"
+      ],
+      "troubleshooting_policy": "normal"
+    },
+    {
+      "id": "doublets",
+      "name": "Detect and remove doublets",
+      "description": "Calls doublets with DoubletFinder through the run_doubletfinder_safe wrapper with Singlet fallback, then keeps singlets only. Policy normal: Uses the run_doubletfinder_safe() fallback; never call doubletFinder() directly.",
+      "kind": "script",
+      "path": "template_code/05_doublets.R",
+      "language": "r",
+      "expects": [
+        "11_umap.rds",
+        "DOUBLET_N_PCS",
+        "DOUBLET_RATE",
+        "PK_FIXED",
+        "RUN_PK_SWEEP"
+      ],
+      "produces": [
+        "05_doublets.rds",
+        "doublet_calls.csv",
+        "seurat_singlets.rds",
+        "seurat_doublet_annotated.rds",
+        "05_doublets_report.md"
+      ],
+      "troubleshooting_policy": "normal"
+    },
+    {
+      "id": "marker_genes",
+      "name": "Find marker genes",
+      "description": "Finds positive cluster markers with Seurat FindAllMarkers (Wilcoxon), writes the CSV table and draws feature, violin and heatmap plots. Policy normal: Reads clusters, does not change them.",
+      "kind": "script",
+      "path": "template_code/14_marker_genes.R",
+      "language": "r",
+      "expects": [
+        "05_doublets.rds",
+        "TEST_METHOD",
+        "LOGFC_THRESHOLD",
+        "MIN_PCT",
+        "ONLY_POSITIVE"
+      ],
+      "produces": [
+        "14_marker_genes.rds",
+        "all_cluster_markers.csv",
+        "14_marker_genes_plots.pdf",
+        "14_marker_genes_report.md"
+      ],
+      "troubleshooting_policy": "normal"
+    },
+    {
+      "id": "cell_annotation",
+      "name": "Annotate cell types",
+      "description": "Labels clusters with manual names via RenameIdents, or with SingleR and celldex references, and plots the annotated UMAP. Policy normal: Adds labels on top of clusters.",
+      "kind": "script",
+      "path": "template_code/15_cell_annotation.R",
+      "language": "r",
+      "expects": [
+        "14_marker_genes.rds",
+        "ANNOTATION_METHOD",
+        "MANUAL_LABELS",
+        "SINGLER_REF"
+      ],
+      "produces": [
+        "15_cell_annotation.rds",
+        "cell_annotations.csv",
+        "15_cell_annotation_plots.pdf",
+        "15_cell_annotation_report.md"
+      ],
+      "troubleshooting_policy": "normal"
+    }
+  ],
+  "edges": [
+    {
+      "from": "data_input",
+      "to": "reproducibility"
+    },
+    {
+      "from": "reproducibility",
+      "to": "load_data"
+    },
+    {
+      "from": "load_data",
+      "to": "qc_metrics"
+    },
+    {
+      "from": "qc_metrics",
+      "to": "filter_cells"
+    },
+    {
+      "from": "filter_cells",
+      "to": "normalise"
+    },
+    {
+      "from": "normalise",
+      "to": "cell_cycle"
+    },
+    {
+      "from": "cell_cycle",
+      "to": "variable_genes"
+    },
+    {
+      "from": "variable_genes",
+      "to": "scale_data"
+    },
+    {
+      "from": "scale_data",
+      "to": "pca"
+    },
+    {
+      "from": "pca",
+      "to": "neighbours"
+    },
+    {
+      "from": "neighbours",
+      "to": "clustering"
+    },
+    {
+      "from": "clustering",
+      "to": "umap"
+    },
+    {
+      "from": "umap",
+      "to": "doublets"
+    },
+    {
+      "from": "doublets",
+      "to": "marker_genes"
+    },
+    {
+      "from": "marker_genes",
+      "to": "cell_annotation"
+    }
+  ]
+}
