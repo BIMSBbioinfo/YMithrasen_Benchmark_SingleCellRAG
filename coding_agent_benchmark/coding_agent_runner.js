@@ -77,7 +77,10 @@ const CONFIG = {
     if (process.argv.includes("--no-recipe") || process.env.BENCH_NO_RECIPE === "1") return 1;
     return Number(process.env.BENCH_TIER || 2);
   })(),
-  tier3_dir : path.resolve(__dirname, "..", "recipes", "rolv", "scrna-seurat-tier3"),
+  // BENCH_TIER3_VARIANT=v2 uses recipes/rolv/scrna-seurat-tier3-v2 (v1 plus carried-over troubleshooting rows)
+  tier3_variant: process.env.BENCH_TIER3_VARIANT || "v1",
+  tier3_dir : path.resolve(__dirname, "..", "recipes", "rolv",
+                (process.env.BENCH_TIER3_VARIANT || "v1") === "v1" ? "scrna-seurat-tier3" : `scrna-seurat-tier3-${process.env.BENCH_TIER3_VARIANT}`),
   skill_dir : path.resolve(__dirname, "..", "skills", "seurat-scrna-analysis"),
   lock_file : path.resolve(__dirname, "..", "recipes", "full_deterministic", "environment.lock.json"),
   lock_check: path.resolve(__dirname, "..", "recipes", "full_deterministic", "checks", "check_lockfile.R"),
@@ -135,6 +138,7 @@ if (CONFIG.tier === 2) CONFIG.recipe_file = path.join(CONFIG.skill_dir, "SKILL.m
 // condition label saved in every result file. Tier 2 is now a regular SKILL.md (skill_md);
 // the August Tier 2 runs used the older procedural recipe (oracle_activated_progressive_disclosure).
 function getCondition() {
+  if (CONFIG.tier === 3 && CONFIG.tier3_variant !== "v1") return `rolv_recipe_${CONFIG.tier3_variant}`;
   return { 1: "no_recipe", 2: "skill_md", 3: "rolv_recipe" }[CONFIG.tier];
 }
 

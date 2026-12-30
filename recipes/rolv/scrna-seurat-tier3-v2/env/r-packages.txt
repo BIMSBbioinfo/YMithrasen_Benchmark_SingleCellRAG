@@ -1,0 +1,11 @@
+r-base=4.5.1
+Seurat
+SeuratObject
+chris-mcginnis-ucsf/DoubletFinder
+scDblFinder
+SingleCellExperiment
+Matrix
+dplyr
+ggplot2
+patchwork
+jsonlite
